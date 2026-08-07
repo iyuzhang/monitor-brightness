@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Monitor Brightness
+Name[zh_CN]=显示器亮度
+GenericName=External Monitor Brightness
+GenericName[zh_CN]=外接显示器亮度
+Comment=通过 DDC/CI 调整外接显示器亮度
+Comment[en]=Adjust external monitor brightness through DDC/CI
+Exec=monitor-brightness --tray
+Icon=display-brightness
+Terminal=false
+Categories=Utility;Settings;HardwareSettings;
+Keywords=brightness;monitor;DDC;亮度;显示器;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+
+[Desktop Action Increase]
+Name=增加亮度
+Name[en]=Increase Brightness
+Exec=monitor-brightness up
+
+[Desktop Action Decrease]
+Name=降低亮度
+Name[en]=Decrease Brightness
+Exec=monitor-brightness down

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+modprobe i2c-dev 2>/dev/null || true
+udevadm control --reload-rules 2>/dev/null || true
+udevadm trigger --subsystem-match=i2c-dev 2>/dev/null || true
+
+exit 0

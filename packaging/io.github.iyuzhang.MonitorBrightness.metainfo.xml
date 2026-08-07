@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.iyuzhang.MonitorBrightness</id>
+  <name>Monitor Brightness</name>
+  <name xml:lang="zh-CN">显示器亮度</name>
+  <summary>Control external monitor backlights through DDC/CI</summary>
+  <summary xml:lang="zh-CN">通过 DDC/CI 控制外接显示器真实背光</summary>
+  <description>
+    <p>A small system tray controller for external monitor brightness. It supports multiple displays, command-line control, login autostart, and brightness keys on X11.</p>
+    <p xml:lang="zh-CN">一个轻量级外接显示器亮度工具，支持多显示器、命令行控制、登录自启和 X11 亮度键。</p>
+  </description>
+  <launchable type="desktop-id">monitor-brightness.desktop</launchable>
+  <provides>
+    <binary>monitor-brightness</binary>
+  </provides>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.iyuzhang">
+    <name>Yuzhang</name>
+  </developer>
+  <url type="homepage">https://github.com/iyuzhang/monitor-brightness</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-08-07" />
+  </releases>
+</component>

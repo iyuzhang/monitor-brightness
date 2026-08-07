@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible problem
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove monitor serial numbers if you consider them sensitive.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output
+      description: Paste the output of `monitor-brightness doctor`.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: connection
+    attributes:
+      label: Monitor connection
+      placeholder: DisplayPort, HDMI, USB-C dock, KVM, etc.
+  - type: dropdown
+    id: session
+    attributes:
+      label: Session
+      options: [X11, Wayland, Unknown]
+    validations:
+      required: true

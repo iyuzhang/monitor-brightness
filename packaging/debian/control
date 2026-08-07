@@ -1,0 +1,10 @@
+Package: monitor-brightness
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Depends: ddcutil, python3 (>= 3.10), python3-pyqt5 | python3-pyqt6, python3-xlib
+Maintainer: Yuzhang <yuzhang@users.noreply.github.com>
+Description: External monitor brightness control for Ubuntu desktops
+ Adjust DDC/CI monitor backlights from a system tray slider, command line,
+ or laptop-style brightness keys on X11. No privileged daemon is used.

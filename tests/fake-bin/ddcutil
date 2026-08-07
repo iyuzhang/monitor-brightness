@@ -1,0 +1,15 @@
+#!/bin/sh
+case " $* " in
+    *" detect "*)
+        printf 'Display 1\n   I2C bus: /dev/i2c-6\n   Model: Test Monitor\n'
+        ;;
+    *" getvcp "*)
+        printf 'VCP 10 C 55 100\n'
+        ;;
+    *" setvcp "*)
+        ;;
+    *)
+        printf 'unsupported fake invocation: %s\n' "$*" >&2
+        exit 2
+        ;;
+esac
