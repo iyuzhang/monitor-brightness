@@ -4,9 +4,10 @@
 
 A lightweight external-monitor brightness controller for Ubuntu desktops. It changes the monitor's real backlight through DDC/CI and provides a tray slider, login autostart, CLI controls, and laptop-like brightness keys on X11.
 
+![Monitor Brightness tray popup](docs/images/monitor-brightness-example.jpg)
+
 ## Features
 
-- No `sudo` during everyday use
 - Tray slider for all monitors or an individual display
 - Automatic `XF86MonBrightnessUp/Down` support on X11
 - Record custom increase/decrease shortcuts directly in the tray popup
@@ -46,7 +47,7 @@ cd monitor-brightness
 ./install.sh
 ```
 
-Do not run `sudo ./install.sh`. The installer requests sudo only for packages and I²C permissions, then launches the app. It starts automatically on later logins and no longer needs sudo.
+Do not run `sudo ./install.sh`. The installer requests authorization when installing packages and configuring I²C permissions, then launches the app. It starts automatically on later logins.
 
 ## Usage
 
