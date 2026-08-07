@@ -19,9 +19,89 @@ from brightness_backend import BrightnessError, DdcBackend, Monitor
 
 
 APP_ID = "monitor-brightness"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DEFAULT_STEP = 10
 SLIDER_DEBOUNCE_MS = 60
+SHORTCUT_MODIFIER_MASK = 1 | 4 | 8 | 64  # Shift, Control, Alt, Super
+DEFAULT_SHORTCUTS = {
+    "down": {"keysym": "XF86_MonBrightnessDown", "modifiers": 0},
+    "up": {"keysym": "XF86_MonBrightnessUp", "modifiers": 0},
+}
+
+
+def config_path() -> Path:
+    configured = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(configured) if configured else Path.home() / ".config"
+    return base / APP_ID / "config.json"
+
+
+def shortcut_label(keysym: str, modifiers: int) -> str:
+    names = []
+    for mask, label in ((4, "Ctrl"), (8, "Alt"), (1, "Shift"), (64, "Super")):
+        if modifiers & mask:
+            names.append(label)
+    friendly = {
+        "XF86_MonBrightnessDown": "亮度降低键（Fn）",
+        "XF86_MonBrightnessUp": "亮度提高键（Fn）",
+        "XF86MonBrightnessDown": "亮度降低键（Fn）",
+        "XF86MonBrightnessUp": "亮度提高键（Fn）",
+    }.get(keysym, keysym)
+    names.append(friendly)
+    return "+".join(names)
+
+
+class ShortcutSettings:
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or config_path()
+        self._shortcuts = {action: dict(value) for action, value in DEFAULT_SHORTCUTS.items()}
+        self.load()
+
+    def load(self) -> None:
+        try:
+            payload = json.loads(self.path.read_text(encoding="utf-8"))
+            shortcuts = payload.get("shortcuts", {})
+            for action in ("down", "up"):
+                value = shortcuts.get(action, {})
+                keysym = value.get("keysym")
+                modifiers = value.get("modifiers")
+                if isinstance(keysym, str) and keysym and isinstance(modifiers, int):
+                    keysym = {
+                        "XF86MonBrightnessDown": "XF86_MonBrightnessDown",
+                        "XF86MonBrightnessUp": "XF86_MonBrightnessUp",
+                    }.get(keysym, keysym)
+                    self._shortcuts[action] = {
+                        "keysym": keysym,
+                        "modifiers": modifiers & SHORTCUT_MODIFIER_MASK,
+                    }
+        except (OSError, ValueError, TypeError):
+            return
+
+    def shortcuts(self) -> dict[str, dict[str, Any]]:
+        return {action: dict(value) for action, value in self._shortcuts.items()}
+
+    def set(self, action: str, keysym: str, modifiers: int) -> None:
+        if action not in DEFAULT_SHORTCUTS:
+            raise ValueError(f"unknown shortcut action: {action}")
+        self._shortcuts[action] = {
+            "keysym": keysym,
+            "modifiers": modifiers & SHORTCUT_MODIFIER_MASK,
+        }
+        self.save()
+
+    def reset(self) -> None:
+        self._shortcuts = {action: dict(value) for action, value in DEFAULT_SHORTCUTS.items()}
+        self.save()
+
+    def save(self) -> None:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.path.parent.chmod(0o700)
+        temporary = self.path.with_suffix(f".tmp-{os.getpid()}")
+        temporary.write_text(
+            json.dumps({"shortcuts": self._shortcuts}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temporary.chmod(0o600)
+        os.replace(temporary, self.path)
 
 
 def runtime_socket() -> Path:
@@ -179,6 +259,7 @@ def run_gui() -> int:
         state = pyqtSignal(int, object)
         refreshed = pyqtSignal(object)
         write_finished = pyqtSignal(object)
+        shortcut_captured = pyqtSignal(str, str, int)
         error = pyqtSignal(str)
 
     class Controller(QObject):
@@ -284,6 +365,8 @@ def run_gui() -> int:
     class Popup(QFrame):
         selected = pyqtSignal(object)
         changed = pyqtSignal(int)
+        capture_requested = pyqtSignal(str)
+        reset_shortcuts_requested = pyqtSignal()
 
         def __init__(self) -> None:
             super().__init__(None, popup_flags)
@@ -322,10 +405,69 @@ def run_gui() -> int:
             bottom.addWidget(self.minus)
             bottom.addWidget(self.plus)
             layout.addLayout(bottom)
+
+            shortcut_header = QHBoxLayout()
+            shortcut_title = QLabel("键盘快捷键")
+            shortcut_title.setStyleSheet("font-weight: 600; padding-top: 8px")
+            self.reset_shortcuts = QPushButton("恢复默认")
+            self.reset_shortcuts.setStyleSheet("font-size: 12px; padding: 2px 8px")
+            self.reset_shortcuts.clicked.connect(self.reset_shortcuts_requested.emit)
+            shortcut_header.addWidget(shortcut_title)
+            shortcut_header.addStretch()
+            shortcut_header.addWidget(self.reset_shortcuts)
+            layout.addLayout(shortcut_header)
+
+            down_row = QHBoxLayout()
+            down_row.addWidget(QLabel("降低亮度"))
+            down_row.addStretch()
+            self.down_shortcut = QPushButton()
+            self.down_shortcut.setStyleSheet("font-size: 12px; padding: 4px 8px")
+            self.down_shortcut.clicked.connect(lambda: self.begin_capture("down"))
+            down_row.addWidget(self.down_shortcut)
+            layout.addLayout(down_row)
+
+            up_row = QHBoxLayout()
+            up_row.addWidget(QLabel("提高亮度"))
+            up_row.addStretch()
+            self.up_shortcut = QPushButton()
+            self.up_shortcut.setStyleSheet("font-size: 12px; padding: 4px 8px")
+            self.up_shortcut.clicked.connect(lambda: self.begin_capture("up"))
+            up_row.addWidget(self.up_shortcut)
+            layout.addLayout(up_row)
+
+            self.shortcut_status = QLabel()
+            self.shortcut_status.setWordWrap(True)
+            self.shortcut_status.setStyleSheet("color: palette(highlight); font-size: 12px")
+            layout.addWidget(self.shortcut_status)
+            if os.environ.get("XDG_SESSION_TYPE", "x11").lower() != "x11":
+                self.shortcut_status.setText("Wayland 请在系统设置中绑定 monitor-brightness up/down")
+                self.down_shortcut.setEnabled(False)
+                self.up_shortcut.setEnabled(False)
+                self.reset_shortcuts.setEnabled(False)
             self.setStyleSheet(
                 "QFrame#brightnessPopup { background: palette(window); border: 1px solid palette(mid); border-radius: 10px; }"
                 "QSlider { min-height: 32px; } QPushButton { min-height: 30px; font-size: 18px; }"
             )
+
+        def begin_capture(self, action: str) -> None:
+            label = "降低" if action == "down" else "提高"
+            self.shortcut_status.setStyleSheet("color: palette(highlight); font-size: 12px")
+            self.shortcut_status.setText(f"请按下用于{label}亮度的组合键，Esc 取消…")
+            self.capture_requested.emit(action)
+
+        def update_shortcuts(self, shortcuts: dict[str, dict[str, Any]]) -> None:
+            self.down_shortcut.setText(shortcut_label(**shortcuts["down"]))
+            self.up_shortcut.setText(shortcut_label(**shortcuts["up"]))
+
+        def shortcut_saved(self, action: str, label: str) -> None:
+            action_label = "降低" if action == "down" else "提高"
+            self.shortcut_status.setStyleSheet("color: palette(highlight); font-size: 12px")
+            self.shortcut_status.setText(f"已将{action_label}亮度设置为：{label}")
+
+        def shortcut_message(self, message: str, error: bool = False) -> None:
+            color = "#d93025" if error else "palette(highlight)"
+            self.shortcut_status.setStyleSheet(f"color: {color}; font-size: 12px")
+            self.shortcut_status.setText(message)
 
         def _selection_changed(self, index: int) -> None:
             self.selected.emit(self.selector.itemData(index))
@@ -402,8 +544,10 @@ def run_gui() -> int:
     if not QSystemTrayIcon.isSystemTrayAvailable():
         raise BrightnessError("当前桌面没有可用的系统托盘")
 
+    shortcut_settings = ShortcutSettings()
     controller = Controller()
     popup = Popup()
+    popup.update_shortcuts(shortcut_settings.shortcuts())
     osd = Osd()
     tray = QSystemTrayIcon(make_icon())
     tray.setToolTip("外接显示器亮度")
@@ -465,8 +609,45 @@ def run_gui() -> int:
     ipc = IpcServer(lambda command, value: signals.request.emit(command, value))
     ipc.start()
 
+    hotkeys = X11BrightnessKeys(
+        lambda delta: signals.request.emit("up" if delta > 0 else "down", abs(delta)),
+        lambda action, keysym, modifiers: signals.shortcut_captured.emit(action, keysym, modifiers),
+        shortcut_settings.shortcuts(),
+    )
+
+    def shortcut_captured(action: str, keysym: str, modifiers: int) -> None:
+        if keysym == "Escape":
+            popup.shortcut_message("已取消快捷键设置")
+            return
+        unsafe_without_modifier = len(keysym) == 1 or keysym in {
+            "space", "Return", "Tab", "BackSpace", "Delete"
+        }
+        if modifiers == 0 and unsafe_without_modifier:
+            popup.shortcut_message("普通按键需要同时按 Ctrl、Alt、Shift 或 Super，避免打字时误调亮度", True)
+            return
+        other_action = "up" if action == "down" else "down"
+        other = shortcut_settings.shortcuts()[other_action]
+        if other["keysym"] == keysym and other["modifiers"] == modifiers:
+            popup.shortcut_message("提高和降低亮度不能使用同一个快捷键", True)
+            return
+        shortcut_settings.set(action, keysym, modifiers)
+        shortcuts = shortcut_settings.shortcuts()
+        hotkeys.update_shortcuts(shortcuts)
+        popup.update_shortcuts(shortcuts)
+        popup.shortcut_saved(action, shortcut_label(keysym, modifiers))
+
+    def reset_shortcuts() -> None:
+        shortcut_settings.reset()
+        shortcuts = shortcut_settings.shortcuts()
+        hotkeys.update_shortcuts(shortcuts)
+        popup.update_shortcuts(shortcuts)
+        popup.shortcut_message("已恢复默认的 Fn 亮度键")
+
     popup.changed.connect(controller.set_value)
     popup.selected.connect(controller.select)
+    popup.capture_requested.connect(hotkeys.capture)
+    popup.reset_shortcuts_requested.connect(reset_shortcuts)
+    signals.shortcut_captured.connect(shortcut_captured)
     controller.signals.state.connect(popup.update_state)
     def show_error(message: str) -> None:
         popup.show_error(message)
@@ -481,7 +662,6 @@ def run_gui() -> int:
     tray.activated.connect(lambda reason: show_popup() if reason == tray_trigger else None)
     tray.show()
 
-    hotkeys = X11BrightnessKeys(lambda delta: signals.request.emit("up" if delta > 0 else "down", abs(delta)))
     hotkeys.start()
     controller.refresh()
 
@@ -494,11 +674,32 @@ def run_gui() -> int:
 
 
 class X11BrightnessKeys:
-    """Observe brightness key presses through XRecord without grabbing them."""
+    """Observe configured key combinations through XRecord without grabbing them."""
 
-    def __init__(self, callback: Callable[[int], None]) -> None:
+    def __init__(
+        self,
+        callback: Callable[[int], None],
+        capture_callback: Callable[[str, str, int], None],
+        shortcuts: dict[str, dict[str, Any]],
+    ) -> None:
         self.callback = callback
+        self.capture_callback = capture_callback
+        self._shortcuts = shortcuts
+        self._capture_action: str | None = None
+        self._lock = threading.Lock()
         self.thread: threading.Thread | None = None
+
+    def update_shortcuts(self, shortcuts: dict[str, dict[str, Any]]) -> None:
+        with self._lock:
+            self._shortcuts = {
+                action: dict(value) for action, value in shortcuts.items()
+            }
+
+    def capture(self, action: str) -> None:
+        if action not in DEFAULT_SHORTCUTS:
+            return
+        with self._lock:
+            self._capture_action = action
 
     def start(self) -> None:
         if os.environ.get("XDG_SESSION_TYPE", "x11").lower() != "x11" or not os.environ.get("DISPLAY"):
@@ -511,11 +712,20 @@ class X11BrightnessKeys:
             from Xlib import X, XK, display, protocol
             from Xlib.ext import record
 
-            XK.load_keysym_group("xf86")
+            for group in ("latin1", "miscellany", "xkb", "xf86"):
+                XK.load_keysym_group(group)
             local = display.Display()
             recorder = display.Display()
-            up = local.keysym_to_keycode(XK.string_to_keysym("XF86MonBrightnessUp"))
-            down = local.keysym_to_keycode(XK.string_to_keysym("XF86MonBrightnessDown"))
+            keysym_names = {
+                value: name[3:]
+                for name, value in vars(XK).items()
+                if name.startswith("XK_") and isinstance(value, int)
+            }
+            modifier_keysyms = {
+                "Shift_L", "Shift_R", "Control_L", "Control_R",
+                "Alt_L", "Alt_R", "Meta_L", "Meta_R", "Super_L", "Super_R",
+                "Caps_Lock", "Num_Lock",
+            }
 
             def receive(reply: Any) -> None:
                 if reply.category != record.FromServer or reply.client_swapped or not reply.data:
@@ -523,11 +733,37 @@ class X11BrightnessKeys:
                 data = reply.data
                 while data:
                     event, data = protocol.rq.EventField(None).parse_binary_value(data, local.display, None, None)
-                    if event.type == X.KeyPress:
-                        if event.detail == up:
-                            self.callback(DEFAULT_STEP)
-                        elif event.detail == down:
-                            self.callback(-DEFAULT_STEP)
+                    if event.type != X.KeyPress:
+                        continue
+                    modifiers = int(event.state) & SHORTCUT_MODIFIER_MASK
+                    keysym_value = local.keycode_to_keysym(event.detail, 0)
+                    keysym_name = keysym_names.get(keysym_value) if keysym_value else None
+                    if not keysym_name:
+                        continue
+
+                    with self._lock:
+                        capture_action = self._capture_action
+                        shortcuts = {
+                            action: dict(value) for action, value in self._shortcuts.items()
+                        }
+                        if capture_action and keysym_name not in modifier_keysyms:
+                            self._capture_action = None
+
+                    if capture_action:
+                        if keysym_name in modifier_keysyms:
+                            continue
+                        self.capture_callback(capture_action, keysym_name, modifiers)
+                        continue
+
+                    for action, configured in shortcuts.items():
+                        configured_keysym = XK.string_to_keysym(configured["keysym"])
+                        configured_keycode = local.keysym_to_keycode(configured_keysym)
+                        if (
+                            event.detail == configured_keycode
+                            and modifiers == configured["modifiers"]
+                        ):
+                            self.callback(DEFAULT_STEP if action == "up" else -DEFAULT_STEP)
+                            break
 
             context = recorder.record_create_context(
                 0,

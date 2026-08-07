@@ -31,7 +31,7 @@ DDC calls run in a single-worker executor because monitor I²C transactions shou
 
 ## Hotkeys
 
-On X11, a daemon thread uses the Record extension to observe core key events without grabbing the keys away from the desktop. Only `XF86MonBrightnessUp` and `XF86MonBrightnessDown` are acted upon. Wayland users bind the CLI commands through their compositor or desktop settings.
+On X11, a daemon thread uses the Record extension to observe core key events without grabbing them away from the desktop. The default XF86 brightness keys or user-recorded combinations are matched by keysym and normalized modifiers. Settings are stored in `~/.config/monitor-brightness/config.json`. Wayland users bind the CLI commands through their compositor or desktop settings.
 
 ## Privileges
 

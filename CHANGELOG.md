@@ -4,6 +4,19 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-07
+
+### Added
+
+- Record custom increase/decrease shortcuts directly from the tray popup
+- Persist shortcut settings per user with safe file permissions
+- Restore-default action and Wayland guidance in the shortcut UI
+
+### Fixed
+
+- Correct python-xlib names for the default XF86 monitor brightness keys
+- Ignore lock modifiers and reject unsafe unmodified typing keys
+
 ## [0.1.0] - 2026-08-07
 
 ### Added

@@ -9,6 +9,7 @@ A lightweight external-monitor brightness controller for Ubuntu desktops. It cha
 - No `sudo` during everyday use
 - Tray slider for all monitors or an individual display
 - Automatic `XF86MonBrightnessUp/Down` support on X11
+- Record custom increase/decrease shortcuts directly in the tray popup
 - CLI commands suitable for Wayland global shortcuts
 - Coalesced slider writes, with automatic fallback if fast DDC timing fails
 - KDE Plasma and GNOME on Ubuntu 22.04/24.04
@@ -61,9 +62,15 @@ monitor-brightness doctor
 
 The default keyboard step is 10%. Multiple monitors are synchronized by default and can also be selected individually in the popup.
 
+### Configure brightness shortcuts
+
+Open the tray popup and use the “Keyboard shortcuts” section. Click the decrease button and press `Fn+F5`, then click the increase button and press `Fn+F6`. Changes apply immediately and persist across logins; “Restore defaults” selects the standard XF86 brightness keys again.
+
+Most keyboards do not expose `Fn` as a separate key. They translate `Fn+F5/F6` into standard monitor-brightness events, which the popup displays as an Fn brightness key. Function keys and modified combinations are also supported.
+
 ### X11 and Wayland
 
-Brightness keys work automatically on X11. On a laptop with an external monitor, the desktop continues to adjust the internal panel while this app adjusts the external display.
+Default and custom brightness keys work automatically on X11. On a laptop with an external monitor, the desktop continues to adjust the internal panel while this app adjusts the external display.
 
 Wayland does not allow an ordinary application to silently observe global keys. Bind these commands in your desktop's custom shortcut settings:
 

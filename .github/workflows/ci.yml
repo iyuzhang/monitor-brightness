@@ -22,6 +22,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Python syntax
         run: python -m py_compile app.py brightness_backend.py
+      - name: Version consistency
+        run: test "$(python app.py --version | awk '{print $2}')" = "$(tr -d '[:space:]' < VERSION)"
       - name: Shell syntax
         run: sh -n install.sh monitor-brightness tests/fake-bin/ddcutil packaging/build-deb.sh packaging/debian/postinst
       - name: AppStream metadata
