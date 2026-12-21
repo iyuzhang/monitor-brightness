@@ -92,9 +92,16 @@ class DdcBackend:
                         name = f"{synopsis[0]} {synopsis[1]}"
             bus_match = re.search(r"(?mi)^\s*I2C bus:\s*/dev/i2c-(\d+)\s*$", block)
             bus = int(bus_match.group(1)) if bus_match else None
-            if bus is not None:
-                self._display_buses[number] = bus
             monitors.append(Monitor(number, name, bus))
+
+        with self._lock:
+            self._max_values = {
+                item.display: self._max_values[item.display]
+                for item in monitors
+                if item.display in self._max_values and self._display_buses.get(item.display) == item.bus
+            }
+            self._display_buses = {item.display: item.bus for item in monitors if item.bus is not None}
+
         if not monitors:
             raise BrightnessError("没有发现支持 DDC/CI 的外接显示器")
         return monitors

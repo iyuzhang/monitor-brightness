@@ -80,6 +80,39 @@ class BackendTests(unittest.TestCase):
         backend.set_percent(1, 70)
         self.assertEqual(runner.calls[-1][0][2:4], ["--bus", "8"])
 
+    def test_detect_falls_back_to_display_when_bus_disappears(self):
+        runner = FakeRunner([
+            completed("Display 1\n   I2C bus: /dev/i2c-8\n"),
+            completed("Display 1\n"),
+            completed("VCP 10 C 40 100\n"),
+            completed(),
+        ])
+        backend = DdcBackend(runner=runner)
+        backend.detect()
+        backend.detect()
+        backend.get_percent(1)
+        backend.set_percent(1, 60)
+        self.assertEqual(runner.calls[-2][0][2:4], ["--display", "1"])
+        self.assertEqual(runner.calls[-1][0][2:4], ["--display", "1"])
+
+    def test_detect_keeps_maximum_only_for_unchanged_bus(self):
+        runner = FakeRunner([
+            completed("Display 1\n   I2C bus: /dev/i2c-8\n"),
+            completed("VCP 10 C 25 50\n"),
+            completed("Display 1\n   I2C bus: /dev/i2c-8\n"),
+            completed(),
+            completed("Display 1\n   I2C bus: /dev/i2c-9\n"),
+            completed(),
+        ])
+        backend = DdcBackend(runner=runner)
+        backend.detect()
+        backend.get_percent(1)
+        backend.set_all(80)
+        self.assertEqual(runner.calls[-1][0][-1], "40")
+        backend.set_all(80)
+        self.assertEqual(runner.calls[-1][0][2:4], ["--bus", "9"])
+        self.assertEqual(runner.calls[-1][0][-1], "80")
+
     def test_fast_write_retries_with_standard_timing(self):
         runner = FakeRunner([
             completed(stderr="DDC communication failed", returncode=1),
