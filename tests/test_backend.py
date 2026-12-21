@@ -36,6 +36,19 @@ class BackendTests(unittest.TestCase):
             [(1, "Dell U2720Q", 6), (2, "显示器 2", None)],
         )
 
+    def test_detect_ignores_blank_names_before_other_fields(self):
+        runner = FakeRunner([
+            completed(
+                "Display 1\n   Model:   \n   Serial number: 1234\n"
+                "Display 2\n   Monitor:\n   I2C bus: /dev/i2c-8\n"
+            )
+        ])
+        monitors = DdcBackend(runner=runner).detect()
+        self.assertEqual(
+            [(item.name, item.bus) for item in monitors],
+            [("显示器 1", None), ("显示器 2", 8)],
+        )
+
     def test_set_percent_uses_cached_nonstandard_maximum(self):
         runner = FakeRunner([completed("VCP 10 C 25 50\n"), completed()])
         backend = DdcBackend(runner=runner)
