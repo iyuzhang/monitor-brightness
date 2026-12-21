@@ -80,7 +80,7 @@ class DdcBackend:
                 output,
             )
             block = block_match.group(0) if block_match else ""
-            model_match = re.search(r"(?mi)^\s*(Model|Monitor):\s*(.+?)\s*$", block)
+            model_match = re.search(r"(?mi)^[ \t]*(Model|Monitor):[ \t]*(\S[^\r\n]*)", block)
             name = f"显示器 {number}"
             if model_match:
                 name = model_match.group(2).strip()
